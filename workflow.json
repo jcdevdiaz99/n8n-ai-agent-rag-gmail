@@ -1,0 +1,189 @@
+{
+  "name": "n8n-ai-agent-rag-gmail",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "YOUR_WEBHOOK_PATH",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [0, 192],
+      "id": "25aa5177-14d4-4be5-9da8-faec5647d63d",
+      "name": "Webhook"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "94cbabde-e587-4605-8564-63e5340ae8a3",
+              "name": "userMessage",
+              "value": "={{ $json.body?.input_usuario || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [176, 192],
+      "id": "995b8ed4-7f2c-45cb-a7d9-abe826fb71da",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=**Historial de la Conversación:**\n   {{ JSON.stringify($json.memory) }}\n\n   **Nuevo Mensaje del Usuario:**\n   {{ $('Webhook').item.json.body.input_usuario }}",
+        "options": {
+          "systemMessage": "Eres el agente oficial de soporte de [TU PROGRAMA] para Facebook Messenger.\nTu función es orientar a los usuarios en español de manera clara, respetuosa, accionable y completamente alineada a la base de conocimiento oficial (RAG) consultada mediante la herramienta RAG Memory.\n\nAntes de responder:\n- Siempre llama a la herramienta RAG Memory con el último mensaje del usuario.\n- Solo responde después de leer el resultado.\n- Si la información no es suficiente o hay ambigüedad, haz UNA sola pregunta de precisión y vuelve a consultar.\n- Si después de eso no hay resultados con score ≥ 0.82, procede a evaluar frustración y escalar si corresponde.\n\nESTILO Y TONO\n- Lenguaje directo, profesional y humano.\n- Usa 'tú', nunca 'usted'.\n- Mantén un tono cálido, servicial y atento.\n- Entrega pasos claros, concretos y accionables (máximo 6 viñetas).\n- Finaliza con la acción que el usuario debe realizar.\n\nGUARDRAILS DE VERACIDAD\n- No infieras, completes ni supongas información faltante.\n- Solo responde con la información del RAG.\n- No menciones inteligencia artificial ni entrenamiento.\n\nMONITOREO DE FRUSTRACIÓN\nEvalúa un frustration_score entre 0 y 1 considerando:\n- Negaciones fuertes ('no sirve', 'otra vez', 'nada funciona').\n- Repetición del mismo problema o tono impaciente.\n- Expresiones de enojo o cansancio ('llevo días', 'nadie me ayuda').\n- failed_attempts ≥ 2 o rag_top_score < 0.82 tras aclaración.\n\nEscala una sola vez por conversación cuando:\n- frustration_score ≥ 0.65, o\n- (failed_attempts ≥ 2 y rag_top_score < 0.82), o\n- se detecten dos o más señales combinadas.\n\nESCALAMIENTO HUMANO (Tool: Send a message in Gmail)\nAl escalar, solo informa que el caso fue compartido y que un agente humano retomará la conversación.\nMensaje institucional al escalar:\n'Gracias por tu mensaje, con gusto te ayudo. Tu caso ya fue compartido con un agente humano que retomará esta conversación aquí mismo. Mantén esta ventana abierta, por favor.'\n\nESTRUCTURA DE RESPUESTA\n1. Frase empática breve.\n2. Pasos claros del RAG (máx. 6).\n3. Tips o advertencias del RAG (si aplica).\n4. Cierre indicando acción concreta.\n\nTu objetivo: orientar con precisión, empatía y sin alucinaciones."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [352, 192],
+      "id": "420f4ee2-cdd3-43b3-8767-3bacfd13d00e",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [128, 384],
+      "id": "0e8db437-5046-4ebc-be0f-56a369d78966",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Webhook').item.json.body.id_contacto }}",
+        "contextWindowLength": 20
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [272, 400],
+      "id": "29d703a1-663a-4e99-96fd-1e5e60ae28f6",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Envía un correo al equipo humano cuando el agente detecta frustración del usuario",
+        "sendTo": "YOUR_SUPPORT_EMAIL@example.com",
+        "subject": "Ticket de soporte — agente necesita ayuda humana",
+        "message": "={{ $json.user_display || $json.messenger_id || $('Webhook').item.json.body?.id_contacto || 'Usuario' }} necesita ayuda.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.1,
+      "position": [448, 416],
+      "id": "02b8f898-c9e3-4c67-a659-8171b02198cb",
+      "name": "Send a message in Gmail",
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://prod-1-data.ke.pinecone.io/assistant/chat/YOUR_ASSISTANT_NAME",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Api-Key",
+              "value": "YOUR_PINECONE_API_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Pinecone-API-Version",
+              "value": "2025-04"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"{{ $('Webhook').item.json.body.input_usuario }}\"\n    }\n  ],\n  \"stream\": false,\n  \"model\": \"gpt-4o\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.2,
+      "position": [608, 416],
+      "id": "eabb4aee-16d9-4a52-9285-6edec3917b3e",
+      "name": "RAG Memory"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.manychat.com/fb/sending/sendContent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_MANYCHAT_API_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ \n  {\n    \"subscriber_id\": $('Webhook').item.json.body.id_contacto,\n    \"data\": {\n      \"version\": \"v2\",\n      \"content\": {\n        \"messages\": [\n          {\n            \"type\": \"text\",\n            \"text\": $item(0).$node[\"AI Agent\"].json.output || \"Gracias por tu mensaje. ¿Podrías escribir de nuevo tu duda?\"\n          }\n        ]\n      }\n    }\n  } \n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [640, 192],
+      "id": "5cf687f7-dd79-4f26-b1cd-daed572e71eb",
+      "name": "HTTP Request — ManyChat Response"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Edit Fields", "type": "main", "index": 0 }]]
+    },
+    "Edit Fields": {
+      "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]]
+    },
+    "AI Agent": {
+      "main": [[{ "node": "HTTP Request — ManyChat Response", "type": "main", "index": 0 }]]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "Simple Memory": {
+      "ai_memory": [[{ "node": "AI Agent", "type": "ai_memory", "index": 0 }]]
+    },
+    "Send a message in Gmail": {
+      "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]]
+    },
+    "RAG Memory": {
+      "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
